@@ -1,7 +1,7 @@
 {
  "id":"andrug_26heater","title":"Клапан отопителя Y26",
  "description":"Управление клапаном Y26a через BDC UDS DID D8DA: открыть/закрыть на 250 секунд с повтором открытия каждые 240 секунд. Отображение состояния D8DA.",
- "version":"0.2.7","vendor":"custom","loggingId":"26HT","iconGlyph":"gauge","mguHmi":["ID7"],
+ "version":"0.2.8","vendor":"custom","loggingId":"26HT","iconGlyph":"gauge","mguHmi":["ID7"],
  "signals":{"com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu":{"_instances":"SystemFunctionsInternalTasuInst1","_methods":["sendTasuRequest"],"_broadcasts":["sendTasuResponse"]}},
  "screens":[{"name":"MAIN","kind":"canvas","title":"Клапан отопителя Y26","buttons":[["BTN_OPEN","Открыть · 250 с / повтор"],["BTN_CLOSE","Остановить · закрыть"],["BTN_D8DA","Прочитать D8DA"]]}]
 }
