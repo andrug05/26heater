@@ -5,7 +5,7 @@
 // No actuator writes (2E), I/O control (2F), routines (31), or valve commands.
 
 const mgu = require('./kit/mgu');
-const { ReadOnlyDiag } = require('./kit/runtime/readonly-diag');
+const { ReadOnlyDiag } = require('./kit/readonly-diag');
 
 let mode = 'idle';
 let deadline = 0;
