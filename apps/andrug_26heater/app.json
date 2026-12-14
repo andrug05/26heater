@@ -1,8 +1,8 @@
 {
   "id": "andrug_26heater",
   "title": "Клапан отопителя Y26",
-  "description": "Диагностика BDC и тестовый экран клапана Y26a. Команды управления клапаном пока отключены.",
-  "version": "0.2.1",
+  "description": "Чтение DID BDC F150 и D8DA, тестовый экран клапана Y26a. Команды управления клапаном отключены.",
+  "version": "0.2.2",
   "vendor": "custom",
   "loggingId": "26HT",
   "iconGlyph": "gauge",
@@ -22,7 +22,8 @@
       "buttons": [
         ["BTN_OPEN", "Тест · 5 мин"],
         ["BTN_CLOSE", "Стоп таймера"],
-        ["BTN_DIAG", "Проверить BDC"]
+        ["BTN_DIAG", "Проверить BDC"],
+        ["BTN_D8DA", "Прочитать D8DA"]
       ]
     }
   ]
