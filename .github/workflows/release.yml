@@ -85,9 +85,10 @@ jobs:
           test -s dist/andrug_26heater@0.2.0.mgu
           tar -tzf dist/andrug_26heater@0.2.0.tgz > /tmp/tgz-files.txt
           tar -tzf dist/andrug_26heater@0.2.0.mgu > /tmp/mgu-files.txt
-          grep -q 'main.js' /tmp/tgz-files.txt
           grep -q '^source/' /tmp/mgu-files.txt
+          tar -xzOf dist/andrug_26heater@0.2.0.tgz package/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.0' and p.get('mguHmi')==['ID7'], p"
           tar -xzOf dist/andrug_26heater@0.2.0.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.2.0', p"
+          tar -xzOf dist/andrug_26heater@0.2.0.mgu source/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.0' and p.get('mguHmi')==['ID7'], p"
           sha256sum dist/andrug_26heater@0.2.0.tgz dist/andrug_26heater@0.2.0.mgu > dist/SHA256SUMS.txt
       - name: Create or update GitHub Release
         if: github.ref == 'refs/heads/main'
