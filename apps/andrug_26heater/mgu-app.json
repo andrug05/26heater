@@ -7,7 +7,8 @@
     "ID7"
   ],
   "modules": [
-    "src/26heater.js"
+    "src/26heater.js",
+    "src/tasu-link.js"
   ],
   "sdk": [
     "oap-sdk/src/core/OnlineApp.js",
