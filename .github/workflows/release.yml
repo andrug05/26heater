@@ -1,0 +1,103 @@
+name: Build and publish 26heater
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/andrug_26heater/**"
+      - ".github/workflows/release.yml"
+  pull_request:
+    paths:
+      - "apps/andrug_26heater/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out 26heater
+        uses: actions/checkout@v4
+      - name: Check out MGU App Kit
+        uses: actions/checkout@v4
+        with:
+          repository: snorkmitzumi/idrive-apps
+          path: kit-source
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Assemble build tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p kit apps
+          cp -a kit-source/kit/. kit/
+          python3 - <<'PY'
+          import json
+          p = json.load(open("apps/andrug_26heater/app.json", encoding="utf-8"))
+          assert p["id"] == "andrug_26heater"
+          assert p["version"] == "0.2.0"
+          assert p.get("mguHmi") == ["ID7"]
+          assert p["screens"][0]["kind"] == "canvas"
+          assert p["screens"][0]["buttons"] == [["BTN_OPEN", "Открыть · 5 мин"], ["BTN_CLOSE", "Закрыть"]]
+          print("Manifest checks passed:", p["id"], p["version"])
+          PY
+      - name: Build native OAP packages
+        run: python3 kit/tools/build.py --language ru --no-sdk andrug_26heater
+      - name: Normalize package versions for MGU Store
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob, gzip, io, json, os, tarfile
+          app_id, version = "andrug_26heater", "0.2.0"
+          for ext in ("tgz", "mgu"):
+              matches = glob.glob(f"dist/{app_id}@{version}-ru.*.{ext}")
+              assert len(matches) == 1, f"Expected one Russian {ext} build, got {matches}"
+              source, target = matches[0], f"dist/{app_id}@{version}.{ext}"
+              changed = []
+              with tarfile.open(source, "r:gz") as archive, open(target, "wb") as raw:
+                  with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+                      with tarfile.open(fileobj=gz, mode="w") as output:
+                          for member in archive.getmembers():
+                              data = archive.extractfile(member).read() if member.isfile() else None
+                              if member.isfile() and (member.name == "meta.json" or member.name.endswith("/package.json")):
+                                  obj = json.loads(data.decode("utf-8"))
+                                  if obj.get("id") == app_id or obj.get("name") == app_id:
+                                      obj["version"] = version
+                                      data = (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+                                      member.size = len(data)
+                                      changed.append(member.name)
+                              output.addfile(member, io.BytesIO(data) if data is not None else None)
+              assert changed, f"No package metadata normalized in {source}"
+              os.remove(source)
+              print(target, changed)
+          PY
+      - name: Validate packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/andrug_26heater@0.2.0.tgz
+          test -s dist/andrug_26heater@0.2.0.mgu
+          tar -tzf dist/andrug_26heater@0.2.0.tgz > /tmp/tgz-files.txt
+          tar -tzf dist/andrug_26heater@0.2.0.mgu > /tmp/mgu-files.txt
+          grep -q 'main.js' /tmp/tgz-files.txt
+          grep -q '^source/' /tmp/mgu-files.txt
+          tar -xzOf dist/andrug_26heater@0.2.0.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.2.0', p"
+          sha256sum dist/andrug_26heater@0.2.0.tgz dist/andrug_26heater@0.2.0.mgu > dist/SHA256SUMS.txt
+      - name: Create or update GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v0.2.0"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "26heater $TAG" --notes "26heater 0.2.0 rebuilt on the same MGU App Kit runtime and app lifecycle as andrug05/wheelh 0.1.34. UI simulation only; vehicle commands remain disabled."
+          fi
+          gh release upload "$TAG" dist/andrug_26heater@0.2.0.tgz dist/andrug_26heater@0.2.0.mgu dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
