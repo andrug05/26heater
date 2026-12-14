@@ -1,131 +1,99 @@
 'use strict';
 
-// 26heater — MGU App Kit runtime.
-// Read-only BDC diagnostics through the kit's serialized ReadOnlyDiag transport.
-// No actuator writes (2E), I/O control (2F), routines (31), or valve commands.
-
 const mgu = require('./kit/mgu');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
+const { ValveDiag } = require('./valve-diag');
 
-let mode = 'idle';
-let deadline = 0;
-let remaining = 0;
-let diagState = 'Не проверено';
-let diagDetail = 'Команды клапану отключены';
-let diagBusy = false;
-let diagLink = null;
-let valveDidValue = '—';
-
-const hex = (v) => Number(v).toString(16).toUpperCase().padStart(2, '0');
-const didHex = (did) => hex((did >> 8) & 0xFF) + ' ' + hex(did & 0xFF);
+const CYCLE_SECONDS = 250;
+const REPEAT_MS = 240000; // refresh 10 s before the 250 s command expires
+let readDiag = null, writeDiag = null, busy = false, repeating = false;
+let nextRepeatAt = 0, status = 'ОЖИДАНИЕ', detail = 'BDC 0x40 · Y26a';
+let valveValue = '—', loop = null;
+const hex = v => Number(v).toString(16).toUpperCase().padStart(2,'0');
 
 function draw(ctx) {
-  const cv = ctx.canvas(1600, 520).clear('#080d16');
-  const active = mode === 'simulated-open';
-
-  cv.text('КЛАПАН ОТОПИТЕЛЯ Y26a', 76, 62, 32, '#f2f6ff', { font: 'bold' });
-  cv.text('BMW G05 · MGU ID7 · ДИАГНОСТИКА BDC', 78, 96, 17, '#8294ad');
-  cv.roundRect(76, 116, 1448, 2, 1, '#26354b');
-
-  cv.card(76, 136, 1448, 190, 22, [[0, '#17263a'], [1, '#0e1725']]);
-  cv.strokeRoundRect(76, 136, 1448, 190, 22, 2, '#2b405b');
-  cv.text('РЕЖИМ КЛАПАНА', 124, 188, 18, '#a9bbd4');
-  cv.text(active ? 'ТЕСТОВЫЙ ОТСЧЁТ' : 'ОЖИДАНИЕ', 124, 244, 38,
-    active ? '#ffbd68' : '#e8eef8', { font: 'bold' });
-
-  if (active) {
-    remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    if (remaining <= 0) { mode = 'idle'; deadline = 0; remaining = 0; }
-  }
-  const mm = Math.floor(remaining / 60), ss = remaining % 60;
-  cv.text(active ? ('Таймер интерфейса: ' + mm + ':' + (ss < 10 ? '0' : '') + ss) : 'Таймер не запущен',
-    126, 286, 22, '#c5d2e5');
-
-  cv.text('СВЯЗЬ С BDC · UDS READ ONLY', 124, 376, 18, '#a9bbd4');
-  cv.text(diagState, 124, 416, 25, diagBusy ? '#ffbd68' : '#e8eef8', { font: 'bold' });
-  cv.text(diagDetail, 124, 448, 17, '#a9bbd4');
-  cv.roundRect(1120, 166, 352, 116, 18, '#1c2a3d');
-  cv.text('Y26a', 1160, 224, 46, '#e8eef8', { font: 'bold' });
-  cv.text('ТЕКУЩЕЕ ЗНАЧЕНИЕ D8DA', 1160, 258, 17, '#8294ad');
-  cv.card(1120, 330, 352, 104, 16, '#17263a');
-  cv.text(valveDidValue, 1160, 398, 42, '#ffbd68', { font: 'bold' });
-  cv.text('Сырое значение DID · без расшифровки', 78, 492, 17, '#8496af');
-  return ctx.ui.image('MAIN_GFX', cv);
+  const cv=ctx.canvas(1600,520).clear('#080d16');
+  cv.text('КЛАПАН ОТОПИТЕЛЯ Y26a',76,62,32,'#f2f6ff',{font:'bold'});
+  cv.text('BMW G05 · MGU ID7 · BDC UDS',78,96,17,'#8294ad');
+  cv.roundRect(76,116,1448,2,1,'#26354b');
+  cv.card(76,136,1448,190,22,[[0,'#17263a'],[1,'#0e1725']]);
+  cv.strokeRoundRect(76,136,1448,190,22,2,'#2b405b');
+  cv.text('РЕЖИМ КЛАПАНА',124,188,18,'#a9bbd4');
+  cv.text(repeating?'ОТКРЫТИЕ · ПОВТОР АКТИВЕН':status,124,244,34,repeating?'#ffbd68':'#e8eef8',{font:'bold'});
+  const left=repeating?Math.max(0,Math.ceil((nextRepeatAt-Date.now())/1000)):0;
+  cv.text(repeating?('Следующий повтор через '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')):detail,126,286,20,'#c5d2e5');
+  cv.text('СВЯЗЬ С BDC · UDS',124,376,18,'#a9bbd4');
+  cv.text(detail,124,416,19,'#e8eef8',{font:'bold'});
+  cv.roundRect(1120,166,352,116,18,'#1c2a3d');
+  cv.text('Y26a',1160,224,46,'#e8eef8',{font:'bold'});
+  cv.text('СТАТУС D8DA',1160,258,17,'#8294ad');
+  cv.card(1120,330,352,104,16,'#17263a');
+  cv.text(valveValue,1160,398,38,'#ffbd68',{font:'bold'});
+  cv.text('00 — открыт · 01 — закрыт',78,492,17,'#8496af');
+  return ctx.ui.image('MAIN_GFX',cv);
 }
 
-async function readBdcDid(ctx, did, label) {
-  if (diagBusy) return;
-  diagBusy = true;
-  diagState = 'Подготовка диагностики…';
-  diagDetail = 'UDS 22 ' + didHex(did) + ' · ' + label;
-  if (did === 0xD8DA) valveDidValue = '…';
+async function ensureDiag(ctx) {
+  if(!readDiag){readDiag=new ReadOnlyDiag(ctx.signals,ctx.log);await readDiag.init();if(!readDiag.ready)throw new Error(readDiag.error||'TASU чтения недоступен');}
+  if(!writeDiag){writeDiag=new ValveDiag(ctx.signals,ctx.log);await writeDiag.init();if(!writeDiag.ready)throw new Error('TASU записи недоступен');}
+}
+async function readState(ctx) {
+  const u=await readDiag.read(0x40,0xD8DA,6000,{callTimeoutMs:8000,pendingTimeoutMs:12000,retryBaseMs:1000,maxRetries:3});
+  if(u&&u[0]===0x62&&u[1]===0xD8&&u[2]===0xDA&&u.length>=4)
+    valveValue=hex(u[3])+(u[3]===0?' · ОТКРЫТ':u[3]===1?' · ЗАКРЫТ':' · НЕИЗВЕСТНО');
+  else valveValue='НЕИЗВЕСТНО';
+  return u;
+}
+async function sendAction(ctx,action) {
+  if(busy)throw new Error('Диагностика занята');
+  busy=true;
   try {
-    if (!diagLink) {
-      diagLink = new ReadOnlyDiag(ctx.signals, ctx.log);
-      await diagLink.init();
-      if (!diagLink.ready) throw new Error(diagLink.error || 'TASU недоступен');
-    }
-    diagState = 'Ожидание очереди TASU…';
-    // ReadOnlyDiag serializes requests, paces the transport, and treats REQUEST_PENDING
-    // as an accepted in-flight request while waiting for the ECU event.
-    const uds = await diagLink.read(0x40, did, 6000, {
-      callTimeoutMs: 8000,
-      pendingTimeoutMs: 12000,
-      retryBaseMs: 1000,
-      maxRetries: 4
-    });
-    if (!uds) {
-      diagState = 'Ответа нет';
-      diagDetail = 'BDC 0x40 не ответил на DID ' + didHex(did);
-    } else {
-      diagDetail = uds.map(hex).join(' ');
-      if (uds[0] === 0x62 && uds[1] === ((did >> 8) & 0xFF) && uds[2] === (did & 0xFF)) {
-        diagState = 'BDC ответил · DID ' + didHex(did);
-        if (did === 0xD8DA && uds.length > 3) valveDidValue = hex(uds[3]);
-      } else if (uds[0] === 0x7F && uds[1] === 0x22) {
-        diagState = 'BDC отклонил чтение';
-        diagDetail += ' · NRC ' + hex(uds[2] || 0);
-      } else {
-        diagState = 'Получен UDS-ответ';
-      }
-      ctx.log.info('26HT: DID ' + didHex(did) + ' response ' + diagDetail);
-    }
-  } catch (e) {
-    diagState = 'Ошибка диагностики';
-    if (did === 0xD8DA) valveDidValue = 'ошибка';
-    diagDetail = String(e && e.message ? e.message : e).slice(0, 100);
-    ctx.log.warn('26HT: read DID ' + didHex(did) + ': ' + diagDetail);
-  } finally {
-    diagBusy = false;
-  }
+    await ensureDiag(ctx);
+    const r=await writeDiag.writeDid(0x40,0xD8DA,[action,CYCLE_SECONDS],10000);
+    if(!r.ok)throw new Error(r.reason||'BDC отклонил команду');
+    ctx.log.info('26HT UDS: 2E D8 DA '+hex(action)+' FA; response '+r.uds.map(hex).join(' '));
+    await new Promise(resolve=>setTimeout(resolve,300));
+    await readState(ctx);
+    return r;
+  } finally {busy=false;}
+}
+function halt(){repeating=false;nextRepeatAt=0;}
+async function open(ctx) {
+  if(busy||repeating)return;
+  status='ОТПРАВКА ОТКРЫТИЯ…';detail='2E D8 DA 00 FA · 250 секунд';
+  try {
+    await sendAction(ctx,0);
+    repeating=true;nextRepeatAt=Date.now()+REPEAT_MS;
+    status='КОМАНДА ОТКРЫТИЯ ПРИНЯТА';detail='Повтор через 240 секунд';
+  } catch(e) {halt();status='ОШИБКА ОТКРЫТИЯ';detail=String(e.message||e).slice(0,100);ctx.log.warn('26HT open: '+detail);}
+}
+async function close(ctx) {
+  halt();
+  if(busy){status='ЗАПРОС ВЫПОЛНЯЕТСЯ';detail='Повтор отключён; дождись ответа BDC';return;}
+  status='ОТПРАВКА ЗАКРЫТИЯ…';detail='2E D8 DA 01 FA · 250 секунд';
+  try {await sendAction(ctx,1);status='ЗАКРЫТИЕ ПРИНЯТО';detail='Проверь статус D8DA';}
+  catch(e){status='ОШИБКА ЗАКРЫТИЯ';detail=String(e.message||e).slice(0,100);ctx.log.warn('26HT close: '+detail);}
 }
 
 mgu.run({
-  async start(ctx) {
-    const startSimulation = () => {
-      mode = 'simulated-open';
-      deadline = Date.now() + 300000;
-      remaining = 300;
-      ctx.log.info('26HT: UI-only 5-minute simulation; no vehicle request sent');
-    };
-    const stopSimulation = () => {
-      mode = 'idle'; deadline = 0; remaining = 0;
-      ctx.log.info('26HT: UI simulation stopped; no vehicle request sent');
-    };
-
-    ctx.ui.onClick('BTN_OPEN', startSimulation);
-    ctx.ui.onClick('BTN_CLOSE', stopSimulation);
-    ctx.ui.onClick('BTN_DIAG', () => { readBdcDid(ctx, 0xF150, 'идентификатор BDC'); });
-    ctx.ui.onClick('BTN_D8DA', () => { readBdcDid(ctx, 0xD8DA, 'параметр Y26a'); });
-
-    const loop = ctx.loop('MAIN', 10, () => draw(ctx));
-    ctx.log.info('26HT: started; serialized read-only BDC diagnostics enabled, actuator writes disabled');
-    return {
-      stop() {
-        if (loop && typeof loop.stop === 'function') loop.stop();
-        if (diagLink) diagLink.cancel();
-        stopSimulation();
-      }
-    };
-  }
+ async start(ctx){
+  ctx.ui.onClick('BTN_OPEN',()=>open(ctx));
+  ctx.ui.onClick('BTN_CLOSE',()=>close(ctx));
+  ctx.ui.onClick('BTN_D8DA',async()=>{
+   if(busy)return;busy=true;
+   try{await ensureDiag(ctx);await readState(ctx);status='СТАТУС ОБНОВЛЁН';detail='DID D8DA прочитан';}
+   catch(e){status='ОШИБКА ЧТЕНИЯ';detail=String(e.message||e).slice(0,100);}
+   finally{busy=false;}
+  });
+  loop=ctx.loop('MAIN',10,()=>{
+   if(repeating&&Date.now()>=nextRepeatAt&&!busy){
+    nextRepeatAt=Date.now()+REPEAT_MS;
+    sendAction(ctx,0).then(()=>{status='ПОВТОР ПРИНЯТ BDC';detail='Следующий повтор через 240 секунд';})
+    .catch(e=>{halt();status='ПОВТОР ОСТАНОВЛЕН';detail=String(e.message||e).slice(0,100);ctx.log.warn('26HT repeat: '+detail);});
+   }
+   draw(ctx);
+  });
+  ctx.log.info('26HT: real Y26a UDS write enabled; 250 s command, 240 s repeat interval');
+  return {stop(){halt();if(loop&&typeof loop.stop==='function')loop.stop();if(readDiag)readDiag.cancel();if(writeDiag)writeDiag.close();}};
+ }
 });
