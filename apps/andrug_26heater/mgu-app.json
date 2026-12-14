@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "andrug_26heater",
+  "version": "0.1.0",
+  "tree": "package",
+  "mguHmi": [
+    "ID7"
+  ],
+  "modules": [
+    "src/26heater.js"
+  ],
+  "sdk": [
+    "oap-sdk/src/core/OnlineApp.js",
+    "oap-sdk/src/logging/logging"
+  ]
+}
