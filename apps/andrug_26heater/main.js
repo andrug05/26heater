@@ -1,12 +1,11 @@
 'use strict';
 
 // 26heater — MGU App Kit runtime.
-// Read-only BDC diagnostics: UDS 22 F1 50 and 22 D8 DA.
+// Read-only BDC diagnostics through the kit's serialized ReadOnlyDiag transport.
 // No actuator writes (2E), I/O control (2F), routines (31), or valve commands.
 
 const mgu = require('./kit/mgu');
-const TASU = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
-const TASU_INSTANCE = 'SystemFunctionsInternalTasuInst1';
+const { ReadOnlyDiag } = require('./kit/runtime/readonly-diag');
 
 let mode = 'idle';
 let deadline = 0;
@@ -14,18 +13,8 @@ let remaining = 0;
 let diagState = 'Не проверено';
 let diagDetail = 'Команды клапану отключены';
 let diagBusy = false;
-let pendingDid = null;
-let tasuProxy = null;
-let responseHandlerReady = false;
+let diagLink = null;
 
-function bytes(value) {
-  if (!value) return [];
-  if (Buffer.isBuffer(value) || value instanceof Uint8Array) return Array.from(value);
-  if (Array.isArray(value)) return value.slice();
-  if (value.data) return bytes(value.data);
-  if (typeof value === 'object' && typeof value.length === 'number') return Array.from(value);
-  return [];
-}
 const hex = (v) => Number(v).toString(16).toUpperCase().padStart(2, '0');
 const didHex = (did) => hex((did >> 8) & 0xFF) + ' ' + hex(did & 0xFF);
 
@@ -45,13 +34,11 @@ function draw(ctx) {
 
   if (active) {
     remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    if (remaining <= 0) {
-      mode = 'idle'; deadline = 0; remaining = 0;
-    }
+    if (remaining <= 0) { mode = 'idle'; deadline = 0; remaining = 0; }
   }
   const mm = Math.floor(remaining / 60), ss = remaining % 60;
-  cv.text(active ? ('Таймер интерфейса: ' + mm + ':' + (ss < 10 ? '0' : '') + ss) :
-    'Таймер не запущен', 126, 286, 22, '#c5d2e5');
+  cv.text(active ? ('Таймер интерфейса: ' + mm + ':' + (ss < 10 ? '0' : '') + ss) : 'Таймер не запущен',
+    126, 286, 22, '#c5d2e5');
 
   cv.text('СВЯЗЬ С BDC · UDS READ ONLY', 124, 376, 18, '#a9bbd4');
   cv.text(diagState, 124, 416, 25, diagBusy ? '#ffbd68' : '#e8eef8', { font: 'bold' });
@@ -63,72 +50,46 @@ function draw(ctx) {
   return ctx.ui.image('MAIN_GFX', cv);
 }
 
-async function ensureTasu(ctx) {
-  if (!tasuProxy) {
-    tasuProxy = await ctx.signals.proxy(TASU, TASU_INSTANCE);
-  }
-  if (!responseHandlerReady) {
-    await ctx.signals.on(tasuProxy, 'sendTasuResponse', (event) => {
-      const frame = bytes(event && event.udsResponse !== undefined ? event.udsResponse : event);
-      if (frame.length < 10 || frame[6] !== 0x40) return;
-      const uds = frame.slice(9);
-      if (uds[0] === 0x62 && uds.length >= 3) {
-        const did = (uds[1] << 8) | uds[2];
-        if (pendingDid !== null && did === pendingDid) {
-          diagState = 'BDC ответил · DID ' + didHex(did);
-          diagDetail = uds.map(hex).join(' ');
-          ctx.log.info('26HT: DID ' + didHex(did) + ' reply ' + diagDetail);
-        }
-      } else if (uds[0] === 0x7F && uds[1] === 0x22) {
-        diagState = 'BDC отклонил чтение';
-        diagDetail = '7F 22 ' + hex(uds[2] || 0) + ' · NRC';
-        ctx.log.warn('26HT: BDC refused read ' + uds.map(hex).join(' '));
-      }
-    }, ctx.log);
-    responseHandlerReady = true;
-  }
-  let available = false;
-  await ctx.signals.onAvailable(tasuProxy, (value) => { available = !!value; });
-  if (!available && !(tasuProxy.isAvailable && tasuProxy.isAvailable())) {
-    throw new Error('TASU service is not available');
-  }
-}
-
 async function readBdcDid(ctx, did, label) {
   if (diagBusy) return;
   diagBusy = true;
-  pendingDid = did;
-  diagState = 'Подключение к TASU…';
-  diagDetail = 'Чтение ' + label + ' · UDS 22 ' + didHex(did);
-  ctx.log.info('26HT: starting read-only DID ' + didHex(did));
+  diagState = 'Подготовка диагностики…';
+  diagDetail = 'UDS 22 ' + didHex(did) + ' · ' + label;
   try {
-    await ensureTasu(ctx);
-    diagState = 'Запрос отправлен…';
-    const result = await ctx.signals.call(tasuProxy, 'sendTasuRequest', {
-      sourceAddress: 0xF2,
-      targetAddress: 0x40,
-      serviceID: 0x22,
-      subroutineID: 0,
-      udsDataLength: 2,
-      udsData: Buffer.from([(did >> 8) & 0xFF, did & 0xFF]),
-      deadlockTime: 0
-    }, 8000);
-
-    const verdict = typeof result === 'string' ? result : result && (result.TasuErrorEnum || result.errorCode);
-    if (verdict && verdict !== 'NO_ERROR' && verdict !== 0 && verdict !== '0') {
-      throw new Error('TASU: ' + String(verdict));
+    if (!diagLink) {
+      diagLink = new ReadOnlyDiag(ctx.signals, ctx.log);
+      await diagLink.init();
+      if (!diagLink.ready) throw new Error(diagLink.error || 'TASU недоступен');
     }
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-    if (diagState === 'Запрос отправлен…') {
+    diagState = 'Ожидание очереди TASU…';
+    // ReadOnlyDiag serializes requests, paces the transport, and treats REQUEST_PENDING
+    // as an accepted in-flight request while waiting for the ECU event.
+    const uds = await diagLink.read(0x40, did, 6000, {
+      callTimeoutMs: 8000,
+      pendingTimeoutMs: 12000,
+      retryBaseMs: 1000,
+      maxRetries: 4
+    });
+    if (!uds) {
       diagState = 'Ответа нет';
-      diagDetail = 'Транспорт принял запрос, BDC не ответил за 2,5 с';
+      diagDetail = 'BDC 0x40 не ответил на DID ' + didHex(did);
+    } else {
+      diagDetail = uds.map(hex).join(' ');
+      if (uds[0] === 0x62 && uds[1] === ((did >> 8) & 0xFF) && uds[2] === (did & 0xFF)) {
+        diagState = 'BDC ответил · DID ' + didHex(did);
+      } else if (uds[0] === 0x7F && uds[1] === 0x22) {
+        diagState = 'BDC отклонил чтение';
+        diagDetail += ' · NRC ' + hex(uds[2] || 0);
+      } else {
+        diagState = 'Получен UDS-ответ';
+      }
+      ctx.log.info('26HT: DID ' + didHex(did) + ' response ' + diagDetail);
     }
   } catch (e) {
     diagState = 'Ошибка диагностики';
-    diagDetail = String(e && e.message ? e.message : e).slice(0, 90);
-    ctx.log.warn('26HT: DID read failed: ' + diagDetail);
+    diagDetail = String(e && e.message ? e.message : e).slice(0, 100);
+    ctx.log.warn('26HT: read DID ' + didHex(did) + ': ' + diagDetail);
   } finally {
-    pendingDid = null;
     diagBusy = false;
   }
 }
@@ -148,14 +109,15 @@ mgu.run({
 
     ctx.ui.onClick('BTN_OPEN', startSimulation);
     ctx.ui.onClick('BTN_CLOSE', stopSimulation);
-    ctx.ui.onClick('BTN_DIAG', () => { readBdcDid(ctx, 0xF150, 'идентификатора BDC'); });
-    ctx.ui.onClick('BTN_D8DA', () => { readBdcDid(ctx, 0xD8DA, 'параметра Y26a'); });
+    ctx.ui.onClick('BTN_DIAG', () => { readBdcDid(ctx, 0xF150, 'идентификатор BDC'); });
+    ctx.ui.onClick('BTN_D8DA', () => { readBdcDid(ctx, 0xD8DA, 'параметр Y26a'); });
 
     const loop = ctx.loop('MAIN', 10, () => draw(ctx));
-    ctx.log.info('26HT: started; read-only BDC DID probes enabled, actuator writes disabled');
+    ctx.log.info('26HT: started; serialized read-only BDC diagnostics enabled, actuator writes disabled');
     return {
       stop() {
         if (loop && typeof loop.stop === 'function') loop.stop();
+        if (diagLink) diagLink.cancel();
         stopSimulation();
       }
     };
