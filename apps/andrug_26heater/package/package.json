@@ -1,6 +1,6 @@
 {
   "name": "andrug_26heater",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "BMW MGU ID7 Y26a heater valve UI; test mode only",
   "private": false,
   "main": "javascript/runner.js",
@@ -19,25 +19,21 @@
   "files": [
     "rhmiData",
     "package.json",
+    "npm-shrinkwrap.json",
     "permissions.json",
     "javascript",
     "manifest.json"
   ],
+  "dependencies": {
+    "oap-sdk": "24.10.2"
+  },
   "engines": {
     "node": ">=8.7.0"
   },
-  "keywords": [
-    "BMW",
-    "MGU",
-    "ID7",
-    "Y26a",
-    "heater"
-  ],
+  "keywords": ["BMW", "MGU", "ID7", "Y26a", "heater"],
   "author": "Andrug05",
   "license": "MIT",
   "mguLocalOnly": true,
-  "mguHmi": [
-    "ID7"
-  ],
+  "mguHmi": ["ID7"],
   "mguInternet": false
 }
