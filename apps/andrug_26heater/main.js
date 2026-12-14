@@ -11,13 +11,27 @@ function draw(ctx){
  const cv=ctx.canvas(1600,520).clear('#080d16');
  cv.text('КЛАПАН ОТОПИТЕЛЯ Y26a',76,62,32,'#f2f6ff',{font:'bold'});
  cv.text('BMW G05 · MGU ID7 · BDC UDS',78,96,17,'#8294ad');
- cv.roundRect(76,116,1448,2,1,'#26354b');cv.card(76,136,1448,190,22,[[0,'#17263a'],[1,'#0e1725']]);cv.strokeRoundRect(76,136,1448,190,22,2,'#2b405b');
- cv.text('РЕЖИМ КЛАПАНА',124,188,18,'#a9bbd4');cv.text(repeating?'ОТКРЫТИЕ · ПОВТОР АКТИВЕН':status,124,244,34,repeating?'#ffbd68':'#e8eef8',{font:'bold'});
+ cv.roundRect(76,116,1448,2,1,'#26354b');
+ cv.card(76,136,1448,174,22,[[0,'#17263a'],[1,'#0e1725']]);
+ cv.strokeRoundRect(76,136,1448,174,22,2,'#2b405b');
+ cv.text('РЕЖИМ КЛАПАНА',124,188,18,'#a9bbd4');
+ cv.text(repeating?'ОТКРЫТИЕ · ПОВТОР АКТИВЕН':status,124,244,32,repeating?'#ffbd68':'#e8eef8',{font:'bold'});
  const left=repeating?Math.max(0,Math.ceil((nextRepeatAt-Date.now())/1000)):0;
- cv.text(repeating?('Следующий повтор через '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')):detail,126,286,20,'#c5d2e5');
- cv.text('СВЯЗЬ С BDC · UDS',124,376,18,'#a9bbd4');cv.text(detail,124,416,19,'#e8eef8',{font:'bold'});
- cv.roundRect(1120,166,352,116,18,'#1c2a3d');cv.text('Y26a',1160,224,46,'#e8eef8',{font:'bold'});cv.text('СТАТУС D8DA',1160,258,17,'#8294ad');
- cv.card(1120,330,352,104,16,'#17263a');cv.text(valveValue,1160,398,38,'#ffbd68',{font:'bold'});cv.text('00 — открыт · 01 — закрыт',78,492,17,'#8496af');
+ cv.text(repeating?('Следующий повтор через '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')):'Подробности операции',126,284,18,'#c5d2e5');
+ const failed=status.indexOf('ОШИБКА')===0||status.indexOf('ОСТАНОВЛЕН')===0;
+ cv.card(76,326,990,116,16,failed?'#321d25':'#17263a');
+ cv.text(failed?'ОТВЕТ BDC / ПРИЧИНА ОШИБКИ':'СООБЩЕНИЕ',108,358,16,failed?'#ff9b9b':'#a9bbd4');
+ const msg=String(detail||'').slice(0,150), lines=[];
+ for(let i=0;i<msg.length;i+=72)lines.push(msg.slice(i,i+72));
+ if(!lines.length)lines.push('—');
+ for(let i=0;i<Math.min(lines.length,2);i++)cv.text(lines[i],108,392+i*28,19,failed?'#ffe1e1':'#e8eef8',{font:'bold'});
+ cv.roundRect(1120,166,352,116,18,'#1c2a3d');
+ cv.text('Y26a',1160,224,46,'#e8eef8',{font:'bold'});
+ cv.text('СТАТУС D8DA',1160,258,17,'#8294ad');
+ cv.card(1120,326,352,116,16,'#17263a');
+ cv.text(valveValue,1160,392,38,'#ffbd68',{font:'bold'});
+ cv.text('00 — открыт · 01 — закрыт',1160,424,15,'#8496af');
+ cv.text('Команда: 00 открыть · 01 закрыть',78,492,16,'#8496af');
  return ctx.ui.image('MAIN_GFX',cv);
 }
 async function ensureDiag(ctx){
