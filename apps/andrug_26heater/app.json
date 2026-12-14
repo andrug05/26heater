@@ -1,28 +1,28 @@
 {
   "id": "andrug_26heater",
   "title": "Клапан отопителя Y26",
-  "description": "Тестовый экран управления клапаном отопителя Y26a. Реальные команды пока отключены.",
-  "version": "0.2.0",
+  "description": "Диагностика BDC и тестовый экран клапана Y26a. Команды управления клапаном пока отключены.",
+  "version": "0.2.1",
   "vendor": "custom",
   "loggingId": "26HT",
   "iconGlyph": "gauge",
-  "mguHmi": [
-    "ID7"
-  ],
+  "mguHmi": ["ID7"],
+  "signals": {
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
+    }
+  },
   "screens": [
     {
       "name": "MAIN",
       "kind": "canvas",
       "title": "Клапан отопителя Y26",
       "buttons": [
-        [
-          "BTN_OPEN",
-          "Открыть · 5 мин"
-        ],
-        [
-          "BTN_CLOSE",
-          "Закрыть"
-        ]
+        ["BTN_OPEN", "Тест · 5 мин"],
+        ["BTN_CLOSE", "Стоп таймера"],
+        ["BTN_DIAG", "Проверить BDC"]
       ]
     }
   ]
