@@ -32,13 +32,13 @@ jobs:
           root = pathlib.Path('apps/andrug_26heater')
           app = json.loads((root/'app.json').read_text(encoding='utf-8'))
           assert app['id'] == 'andrug_26heater'
-          assert app['version'] == '0.2.3'
+          assert app['version'] == '0.2.4'
           assert app['mguHmi'] == ['ID7']
           assert app['screens'][0]['kind'] == 'canvas'
           assert app['screens'][0]['buttons'] == [['BTN_OPEN', 'Тест · 5 мин'], ['BTN_CLOSE', 'Стоп таймера'], ['BTN_DIAG', 'Проверить BDC'], ['BTN_D8DA', 'Прочитать D8DA']]
           source = (root/'main.js').read_text(encoding='utf-8')
           assert "require('./kit/mgu')" in source
-          assert "require('./kit/runtime/readonly-diag')" in source
+          assert "require('./kit/readonly-diag')" in source
           assert "ctx.loop('MAIN', 10" in source
           assert 'new ReadOnlyDiag' in source
           assert 'diagLink.read(0x40, did' in source
