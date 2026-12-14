@@ -1,20 +1,13 @@
 name: Build and publish 26heater
-
 on:
   push:
     branches: [main]
-    paths:
-      - "apps/andrug_26heater/**"
-      - ".github/workflows/release.yml"
+    paths: ["apps/andrug_26heater/**", "tests/**", ".github/workflows/release.yml"]
   pull_request:
-    paths:
-      - "apps/andrug_26heater/**"
-      - ".github/workflows/release.yml"
+    paths: ["apps/andrug_26heater/**", "tests/**", ".github/workflows/release.yml"]
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -38,14 +31,14 @@ jobs:
           cp -a kit-source/kit/. kit/
           python3 - <<'PY'
           import json
-          p = json.load(open("apps/andrug_26heater/app.json", encoding="utf-8"))
-          assert p["id"] == "andrug_26heater"
-          assert p["version"] == "0.2.6"
-          assert p.get("mguHmi") == ["ID7"]
-          assert p["screens"][0]["kind"] == "canvas"
-          assert p["screens"][0]["buttons"][-1] == ["BTN_D8DA", "Прочитать D8DA"]
-          print("Manifest checks passed:", p["id"], p["version"])
+          p=json.load(open("apps/andrug_26heater/app.json",encoding="utf-8"))
+          assert p["id"]=="andrug_26heater" and p["version"]=="0.2.7"
+          assert p.get("mguHmi")==["ID7"] and p["screens"][0]["kind"]=="canvas"
+          assert p["screens"][0]["buttons"][-1]==["BTN_D8DA","Прочитать D8DA"]
+          print("Manifest checks passed:",p["id"],p["version"])
           PY
+      - name: Run UDS/TASU regression tests
+        run: node tests/valve-diag.test.js
       - name: Build native OAP packages
         run: python3 kit/tools/build.py --language ru --no-sdk andrug_26heater
       - name: Normalize package versions for MGU Store
@@ -53,54 +46,51 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import glob, gzip, io, json, os, tarfile
-          app_id, version = "andrug_26heater", "0.2.6"
-          for ext in ("tgz", "mgu"):
-              matches = glob.glob(f"dist/{app_id}@{version}-ru.*.{ext}")
-              assert len(matches) == 1, f"Expected one Russian {ext} build, got {matches}"
-              source, target = matches[0], f"dist/{app_id}@{version}.{ext}"
-              changed = []
-              with tarfile.open(source, "r:gz") as archive, open(target, "wb") as raw:
-                  with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
-                      with tarfile.open(fileobj=gz, mode="w") as output:
+          import glob,gzip,io,json,os,tarfile
+          app_id,version="andrug_26heater","0.2.7"
+          for ext in ("tgz","mgu"):
+              matches=glob.glob(f"dist/{app_id}@{version}-ru.*.{ext}")
+              assert len(matches)==1,f"Expected one Russian {ext} build, got {matches}"
+              source,target=matches[0],f"dist/{app_id}@{version}.{ext}"
+              changed=[]
+              with tarfile.open(source,"r:gz") as archive,open(target,"wb") as raw:
+                  with gzip.GzipFile(fileobj=raw,mode="wb",mtime=0) as gz:
+                      with tarfile.open(fileobj=gz,mode="w") as output:
                           for member in archive.getmembers():
-                              data = archive.extractfile(member).read() if member.isfile() else None
-                              if member.isfile() and (member.name == "meta.json" or member.name.endswith("/package.json")):
-                                  obj = json.loads(data.decode("utf-8"))
-                                  if obj.get("id") == app_id or obj.get("name") == app_id:
-                                      obj["version"] = version
-                                      data = (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-                                      member.size = len(data)
-                                      changed.append(member.name)
-                              output.addfile(member, io.BytesIO(data) if data is not None else None)
-              assert changed, f"No package metadata normalized in {source}"
-              os.remove(source)
-              print(target, changed)
+                              data=archive.extractfile(member).read() if member.isfile() else None
+                              if member.isfile() and (member.name=="meta.json" or member.name.endswith("/package.json")):
+                                  obj=json.loads(data.decode("utf-8"))
+                                  if obj.get("id")==app_id or obj.get("name")==app_id:
+                                      obj["version"]=version
+                                      data=(json.dumps(obj,ensure_ascii=False,indent=2)+"\n").encode("utf-8")
+                                      member.size=len(data);changed.append(member.name)
+                              output.addfile(member,io.BytesIO(data) if data is not None else None)
+              assert changed,f"No package metadata normalized in {source}"
+              os.remove(source);print(target,changed)
           PY
       - name: Validate packages
         shell: bash
         run: |
           set -euo pipefail
-          test -s dist/andrug_26heater@0.2.6.tgz
-          test -s dist/andrug_26heater@0.2.6.mgu
-          tar -tzf dist/andrug_26heater@0.2.6.tgz > /tmp/tgz-files.txt
-          tar -tzf dist/andrug_26heater@0.2.6.mgu > /tmp/mgu-files.txt
+          test -s dist/andrug_26heater@0.2.7.tgz
+          test -s dist/andrug_26heater@0.2.7.mgu
+          tar -tzf dist/andrug_26heater@0.2.7.tgz >/tmp/tgz-files.txt
+          tar -tzf dist/andrug_26heater@0.2.7.mgu >/tmp/mgu-files.txt
           grep -q '^source/' /tmp/mgu-files.txt
-          tar -xzOf dist/andrug_26heater@0.2.6.tgz package/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.6' and p.get('mguHmi')==['ID7'], p"
-          tar -xzOf dist/andrug_26heater@0.2.6.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.2.6', p"
-          tar -xzOf dist/andrug_26heater@0.2.6.mgu source/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.6' and p.get('mguHmi')==['ID7'], p"
-          sha256sum dist/andrug_26heater@0.2.6.tgz dist/andrug_26heater@0.2.6.mgu > dist/SHA256SUMS.txt
+          tar -xzOf dist/andrug_26heater@0.2.7.tgz package/package.json | python3 -c "import json,sys;p=json.load(sys.stdin);assert p['name']=='andrug_26heater' and p['version']=='0.2.7' and p.get('mguHmi')==['ID7'],p"
+          tar -xzOf dist/andrug_26heater@0.2.7.mgu meta.json | python3 -c "import json,sys;p=json.load(sys.stdin);assert p['id']=='andrug_26heater' and p['version']=='0.2.7',p"
+          tar -xzOf dist/andrug_26heater@0.2.7.mgu source/package.json | python3 -c "import json,sys;p=json.load(sys.stdin);assert p['name']=='andrug_26heater' and p['version']=='0.2.7' and p.get('mguHmi')==['ID7'],p"
+          sha256sum dist/andrug_26heater@0.2.7.tgz dist/andrug_26heater@0.2.7.mgu >dist/SHA256SUMS.txt
       - name: Upload install packages as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 26heater-0.2.6-install-packages
+          name: 26heater-0.2.7-install-packages
           path: |
-            dist/andrug_26heater@0.2.6.mgu
-            dist/andrug_26heater@0.2.6.tgz
+            dist/andrug_26heater@0.2.7.mgu
+            dist/andrug_26heater@0.2.7.tgz
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
-
       - name: Create or update GitHub Release
         if: github.ref == 'refs/heads/main'
         env:
@@ -108,8 +98,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v0.2.6"
+          TAG="v0.2.7"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "26heater $TAG" --notes "26heater 0.2.6. Real Y26a UDS control via BDC DID D8DA. Open/close commands use 250-second duration; open refreshes every 240 seconds until Stop/Close. Test cautiously."
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "26heater $TAG" --notes "Fixes TASU transport errors, pending-response timeout handling, ECU/DID response matching, and queued close behavior."
           fi
-          gh release upload "$TAG" dist/andrug_26heater@0.2.6.tgz dist/andrug_26heater@0.2.6.mgu dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dist/andrug_26heater@0.2.7.tgz dist/andrug_26heater@0.2.7.mgu dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
