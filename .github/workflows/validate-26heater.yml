@@ -42,7 +42,7 @@ jobs:
           assert "require('./kit/mgu')" in source
           assert "require('./kit/readonly-diag')" in source
           assert "require('./valve-diag')" in source
-          assert "ctx.loop('MAIN', 10" in source
+          assert "ctx.loop('MAIN',10" in source
           assert "writeDiag.writeDid(0x40,0xD8DA,[action,CYCLE_SECONDS]" in source
           assert 'const CYCLE_SECONDS = 250' in source
           assert 'const REPEAT_MS = 240000' in source
