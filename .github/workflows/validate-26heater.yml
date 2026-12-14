@@ -32,7 +32,7 @@ jobs:
           root = pathlib.Path('apps/andrug_26heater')
           app = json.loads((root/'app.json').read_text(encoding='utf-8'))
           assert app['id'] == 'andrug_26heater'
-          assert app['version'] == '0.2.4'
+          assert app['version'] == '0.2.5'
           assert app['mguHmi'] == ['ID7']
           assert app['screens'][0]['kind'] == 'canvas'
           assert app['screens'][0]['buttons'] == [['BTN_OPEN', 'Тест · 5 мин'], ['BTN_CLOSE', 'Стоп таймера'], ['BTN_DIAG', 'Проверить BDC'], ['BTN_D8DA', 'Прочитать D8DA']]
@@ -46,5 +46,8 @@ jobs:
           assert '0x2E' not in source
           assert '0x2F' not in source
           assert '0xD8DA' in source
+          assert "let valveDidValue = '—'" in source
+          assert 'valveDidValue = hex(uds[3])' in source
+          assert 'Сырое значение DID' in source
           print('26heater App Kit manifest, serialized read-only UDS diagnostics and disabled actuator writes are valid')
           PY
