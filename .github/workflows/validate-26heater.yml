@@ -1,4 +1,5 @@
 name: Validate 26 Heater ID7 app
+# Runs on app and MGU repository manifest changes.
 
 on:
   push:
