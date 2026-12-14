@@ -14,6 +14,7 @@ let diagState = 'Не проверено';
 let diagDetail = 'Команды клапану отключены';
 let diagBusy = false;
 let diagLink = null;
+let valveDidValue = '—';
 
 const hex = (v) => Number(v).toString(16).toUpperCase().padStart(2, '0');
 const didHex = (did) => hex((did >> 8) & 0xFF) + ' ' + hex(did & 0xFF);
@@ -45,8 +46,10 @@ function draw(ctx) {
   cv.text(diagDetail, 124, 448, 17, '#a9bbd4');
   cv.roundRect(1120, 166, 352, 116, 18, '#1c2a3d');
   cv.text('Y26a', 1160, 224, 46, '#e8eef8', { font: 'bold' });
-  cv.text('DID D8DA · ЧТЕНИЕ', 1160, 258, 17, '#8294ad');
-  cv.text('Запись клапана отключена', 78, 492, 17, '#8496af');
+  cv.text('ТЕКУЩЕЕ ЗНАЧЕНИЕ D8DA', 1160, 258, 17, '#8294ad');
+  cv.card(1120, 330, 352, 104, 16, '#17263a');
+  cv.text(valveDidValue, 1160, 398, 42, '#ffbd68', { font: 'bold' });
+  cv.text('Сырое значение DID · без расшифровки', 78, 492, 17, '#8496af');
   return ctx.ui.image('MAIN_GFX', cv);
 }
 
@@ -55,6 +58,7 @@ async function readBdcDid(ctx, did, label) {
   diagBusy = true;
   diagState = 'Подготовка диагностики…';
   diagDetail = 'UDS 22 ' + didHex(did) + ' · ' + label;
+  if (did === 0xD8DA) valveDidValue = '…';
   try {
     if (!diagLink) {
       diagLink = new ReadOnlyDiag(ctx.signals, ctx.log);
@@ -77,6 +81,7 @@ async function readBdcDid(ctx, did, label) {
       diagDetail = uds.map(hex).join(' ');
       if (uds[0] === 0x62 && uds[1] === ((did >> 8) & 0xFF) && uds[2] === (did & 0xFF)) {
         diagState = 'BDC ответил · DID ' + didHex(did);
+        if (did === 0xD8DA && uds.length > 3) valveDidValue = hex(uds[3]);
       } else if (uds[0] === 0x7F && uds[1] === 0x22) {
         diagState = 'BDC отклонил чтение';
         diagDetail += ' · NRC ' + hex(uds[2] || 0);
@@ -87,6 +92,7 @@ async function readBdcDid(ctx, did, label) {
     }
   } catch (e) {
     diagState = 'Ошибка диагностики';
+    if (did === 0xD8DA) valveDidValue = 'ошибка';
     diagDetail = String(e && e.message ? e.message : e).slice(0, 100);
     ctx.log.warn('26HT: read DID ' + didHex(did) + ': ' + diagDetail);
   } finally {
