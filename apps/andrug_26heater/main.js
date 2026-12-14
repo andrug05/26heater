@@ -7,7 +7,7 @@ const { ValveDiag } = require('./valve-diag');
 const CYCLE_SECONDS = 250;
 const REPEAT_MS = 240000; // refresh 10 s before the 250 s command expires
 let readDiag = null, writeDiag = null, busy = false, repeating = false;
-let nextRepeatAt = 0, status = 'ОЖИДАНИЕ', detail = 'BDC 0x40 · Y26a';
+let nextRepeatAt = 0, closePending = false, status = 'ОЖИДАНИЕ', detail = 'BDC 0x40 · Y26a';
 let valveValue = '—', loop = null;
 const hex = v => Number(v).toString(16).toUpperCase().padStart(2,'0');
 
@@ -55,7 +55,7 @@ async function sendAction(ctx,action) {
     await new Promise(resolve=>setTimeout(resolve,300));
     await readState(ctx);
     return r;
-  } finally {busy=false;}
+  } finally {busy=false;if(closePending){closePending=false;setTimeout(()=>close(ctx),100);}}
 }
 function halt(){repeating=false;nextRepeatAt=0;}
 async function open(ctx) {
@@ -69,7 +69,7 @@ async function open(ctx) {
 }
 async function close(ctx) {
   halt();
-  if(busy){status='ЗАПРОС ВЫПОЛНЯЕТСЯ';detail='Повтор отключён; дождись ответа BDC';return;}
+  if(busy){closePending=true;status='ЗАПРОС ВЫПОЛНЯЕТСЯ';detail='Повтор отключён; закрытие отправится после текущего ответа';return;}
   status='ОТПРАВКА ЗАКРЫТИЯ…';detail='2E D8 DA 01 FA · 250 секунд';
   try {await sendAction(ctx,1);status='ЗАКРЫТИЕ ПРИНЯТО';detail='Проверь статус D8DA';}
   catch(e){status='ОШИБКА ЗАКРЫТИЯ';detail=String(e.message||e).slice(0,100);ctx.log.warn('26HT close: '+detail);}
