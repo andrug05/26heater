@@ -107,7 +107,7 @@ async function probeBdc(ctx) {
       deadlockTime: 0
     }, 8000);
 
-    const verdict = result && (result.TasuErrorEnum || result.errorCode);
+    const verdict = typeof result === 'string' ? result : result && (result.TasuErrorEnum || result.errorCode);
     if (verdict && verdict !== 'NO_ERROR' && verdict !== 0 && verdict !== '0') {
       throw new Error('TASU: ' + String(verdict));
     }
