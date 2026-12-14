@@ -40,7 +40,7 @@ jobs:
           import json
           p = json.load(open("apps/andrug_26heater/app.json", encoding="utf-8"))
           assert p["id"] == "andrug_26heater"
-          assert p["version"] == "0.2.2"
+          assert p["version"] == "0.2.3"
           assert p.get("mguHmi") == ["ID7"]
           assert p["screens"][0]["kind"] == "canvas"
           assert p["screens"][0]["buttons"][-1] == ["BTN_D8DA", "Прочитать D8DA"]
@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import glob, gzip, io, json, os, tarfile
-          app_id, version = "andrug_26heater", "0.2.2"
+          app_id, version = "andrug_26heater", "0.2.3"
           for ext in ("tgz", "mgu"):
               matches = glob.glob(f"dist/{app_id}@{version}-ru.*.{ext}")
               assert len(matches) == 1, f"Expected one Russian {ext} build, got {matches}"
@@ -81,15 +81,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s dist/andrug_26heater@0.2.2.tgz
-          test -s dist/andrug_26heater@0.2.2.mgu
-          tar -tzf dist/andrug_26heater@0.2.2.tgz > /tmp/tgz-files.txt
-          tar -tzf dist/andrug_26heater@0.2.2.mgu > /tmp/mgu-files.txt
+          test -s dist/andrug_26heater@0.2.3.tgz
+          test -s dist/andrug_26heater@0.2.3.mgu
+          tar -tzf dist/andrug_26heater@0.2.3.tgz > /tmp/tgz-files.txt
+          tar -tzf dist/andrug_26heater@0.2.3.mgu > /tmp/mgu-files.txt
           grep -q '^source/' /tmp/mgu-files.txt
-          tar -xzOf dist/andrug_26heater@0.2.2.tgz package/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.2' and p.get('mguHmi')==['ID7'], p"
-          tar -xzOf dist/andrug_26heater@0.2.2.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.2.2', p"
-          tar -xzOf dist/andrug_26heater@0.2.2.mgu source/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.2' and p.get('mguHmi')==['ID7'], p"
-          sha256sum dist/andrug_26heater@0.2.2.tgz dist/andrug_26heater@0.2.2.mgu > dist/SHA256SUMS.txt
+          tar -xzOf dist/andrug_26heater@0.2.3.tgz package/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.3' and p.get('mguHmi')==['ID7'], p"
+          tar -xzOf dist/andrug_26heater@0.2.3.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.2.3', p"
+          tar -xzOf dist/andrug_26heater@0.2.3.mgu source/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.3' and p.get('mguHmi')==['ID7'], p"
+          sha256sum dist/andrug_26heater@0.2.3.tgz dist/andrug_26heater@0.2.3.mgu > dist/SHA256SUMS.txt
       - name: Create or update GitHub Release
         if: github.ref == 'refs/heads/main'
         env:
@@ -97,8 +97,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v0.2.2"
+          TAG="v0.2.3"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "26heater $TAG" --notes "26heater 0.2.2. Read-only BDC DID reads: 22 F1 50 and 22 D8 DA. Actuator writes remain disabled."
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "26heater $TAG" --notes "26heater 0.2.3. Fix TASU REQUEST_PENDING handling using the kit's serialized read-only diagnostic link. Reads: 22 F1 50 and 22 D8 DA. Actuator writes remain disabled."
           fi
-          gh release upload "$TAG" dist/andrug_26heater@0.2.2.tgz dist/andrug_26heater@0.2.2.mgu dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dist/andrug_26heater@0.2.3.tgz dist/andrug_26heater@0.2.3.mgu dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
