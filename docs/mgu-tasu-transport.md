@@ -60,7 +60,7 @@ Because `0x3C` is one byte and equals 60, it cannot encode 300 seconds in this f
 
 ## Required app permission/configuration
 
-The reference MGU app declares InternalTasu in its app-level SOME/IP signal manifest:
+The reference MGU app declares InternalTasu in its app-level SOME/IP signal manifest. The current 26 Heater OAP package maps the same declaration into `package/manifest.json` (`proxies` → `instances`, `methods`, `broadcasts`):
 ```json
 "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
   "_instances": "SystemFunctionsInternalTasuInst1",
@@ -69,7 +69,16 @@ The reference MGU app declares InternalTasu in its app-level SOME/IP signal mani
 }
 ```
 
-The app installer/packager generates the per-app SOME/IP interface configuration and ACL from the app manifest and the unit's own service catalog. Do not assume the OAP RHMI/joynr proxy list alone grants access to InternalTasu. The 26 Heater packaging format must be aligned with the actual MGU Store/OAP build pipeline before adding this declaration.
+The MGU installer/packager generates the per-app SOME/IP interface configuration and ACL from the package manifest and the unit's own service catalog. The permission is now declared in 26 Heater; actual generated config and runtime access still need verification on the car.
+
+## 26 Heater implementation status (2026-12-14)
+
+- `package/manifest.json` now declares the InternalTasu instance, `sendTasuRequest` method and `sendTasuResponse` event.
+- `src/tasu-link.js` creates the SOME/IP proxy, subscribes to service availability and the response event, and closes the proxy on app shutdown.
+- `src/26heater.js` initializes this read-only link when the app is initialized and displays whether the provider is available.
+- This phase does **not** call `sendTasuRequest`; no UDS read or actuator write is sent at startup or when the app opens.
+- CI checks JavaScript syntax and verifies the manifest permission. This does not prove the generated SOME/IP config, MGU installation, or in-car provider availability.
+- The existing OPEN/CLOSE controls remain simulation-only. No real valve command or five-minute extension logic is enabled.
 
 ## Safety requirements
 
