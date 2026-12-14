@@ -3,6 +3,7 @@
 const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const logger = logging.getSDKLogger();
+const TasuLink = require('./tasu-link');
 
 const STATE = 'ST_OnlineApps_26Heater';
 const ENTRY_UUID = 'b1c6a9c2-7f4e-4e8a-a2c7-26a7e4a10004';
@@ -17,10 +18,14 @@ class HeaterApp extends OnlineApp {
     this._deadline = 0;
     this._remaining = 0;
     this._mode = 'idle';
+    this._tasu = null;
     this.on('initialized', () => this._initialize().catch(err =>
       logger.error('26 Heater init failed: ' + (err.stack || err.message))));
     this.on('entryPointExecute', uuid => this._openEntry(uuid));
-    this.on('shutdown', () => this._stopTimer());
+    this.on('shutdown', () => {
+      this._stopTimer();
+      if (this._tasu) this._tasu.shutdown().catch(err => logger.warn('TASU shutdown: ' + err));
+    });
     this.on('error', err => logger.warn('26 Heater OnlineApp error: ' + (err && err.message)));
   }
 
@@ -48,6 +53,12 @@ class HeaterApp extends OnlineApp {
     });
     return this._state.updateResources()
       .then(() => this._registerEntryPoint())
+      .then(() => {
+        // Create the InternalTasu proxy and watch service availability only.
+        // No diagnostic/actuator request is sent during app startup.
+        this._tasu = new TasuLink(logger);
+        return this._tasu.init();
+      })
       .then(() => {
         this._render();
         return this.initialized();
@@ -120,7 +131,7 @@ class HeaterApp extends OnlineApp {
       this._set('state', 'Состояние: ожидание · реальный клапан не опрашивается');
       this._set('timer', 'Таймер: —');
     }
-    this._set('info', 'BDC 0x40 · DID D8DA · UDS транспорт отключён');
+    this._set('info', (this._tasu ? this._tasu.statusText() : 'InternalTasu: не инициализирован') + ' · BDC 0x40 · DID D8DA · команды отключены');
   }
 }
 
