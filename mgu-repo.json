@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "id": "andrug-26heater",
+      "kind": "app",
+      "path": "apps/andrug_26heater",
+      "build": "unit",
+      "title": "26 Heater",
+      "description": "Тестовый интерфейс управления клапаном дополнительного отопителя Y26a для BMW iDrive 7.",
+      "mguHmi": [
+        "ID7"
+      ]
+    }
+  ]
+}
