@@ -2,7 +2,7 @@
   "id": "andrug_26heater",
   "title": "Клапан отопителя Y26",
   "description": "Тестовый экран управления клапаном отопителя Y26a. Реальные команды пока отключены.",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "vendor": "custom",
   "loggingId": "26HT",
   "iconGlyph": "gauge",
