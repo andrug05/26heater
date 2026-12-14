@@ -1,17 +1,23 @@
 {
   "id": "andrug_26heater",
   "title": "Клапан отопителя Y26",
-  "description": "Чтение DID BDC F150 и D8DA через последовательный read-only UDS транспорт. Команды управления клапаном отключены.",
-  "version": "0.2.4",
+  "description": "Отображение сырого значения DID D8DA и чтение DID BDC F150/D8DA через read-only UDS. Запись клапана отключена.",
+  "version": "0.2.5",
   "vendor": "custom",
   "loggingId": "26HT",
   "iconGlyph": "gauge",
-  "mguHmi": ["ID7"],
+  "mguHmi": [
+    "ID7"
+  ],
   "signals": {
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_instances": "SystemFunctionsInternalTasuInst1",
-      "_methods": ["sendTasuRequest"],
-      "_broadcasts": ["sendTasuResponse"]
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
     }
   },
   "screens": [
@@ -20,10 +26,22 @@
       "kind": "canvas",
       "title": "Клапан отопителя Y26",
       "buttons": [
-        ["BTN_OPEN", "Тест · 5 мин"],
-        ["BTN_CLOSE", "Стоп таймера"],
-        ["BTN_DIAG", "Проверить BDC"],
-        ["BTN_D8DA", "Прочитать D8DA"]
+        [
+          "BTN_OPEN",
+          "Тест · 5 мин"
+        ],
+        [
+          "BTN_CLOSE",
+          "Стоп таймера"
+        ],
+        [
+          "BTN_DIAG",
+          "Проверить BDC"
+        ],
+        [
+          "BTN_D8DA",
+          "Прочитать D8DA"
+        ]
       ]
     }
   ]
