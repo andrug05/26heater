@@ -40,7 +40,7 @@ jobs:
           import json
           p = json.load(open("apps/andrug_26heater/app.json", encoding="utf-8"))
           assert p["id"] == "andrug_26heater"
-          assert p["version"] == "0.2.0"
+          assert p["version"] == "0.1.9"
           assert p.get("mguHmi") == ["ID7"]
           assert p["screens"][0]["kind"] == "canvas"
           assert p["screens"][0]["buttons"] == [["BTN_OPEN", "Открыть · 5 мин"], ["BTN_CLOSE", "Закрыть"]]
@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import glob, gzip, io, json, os, tarfile
-          app_id, version = "andrug_26heater", "0.2.0"
+          app_id, version = "andrug_26heater", "0.1.9"
           for ext in ("tgz", "mgu"):
               matches = glob.glob(f"dist/{app_id}@{version}-ru.*.{ext}")
               assert len(matches) == 1, f"Expected one Russian {ext} build, got {matches}"
@@ -81,15 +81,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s dist/andrug_26heater@0.2.0.tgz
-          test -s dist/andrug_26heater@0.2.0.mgu
-          tar -tzf dist/andrug_26heater@0.2.0.tgz > /tmp/tgz-files.txt
-          tar -tzf dist/andrug_26heater@0.2.0.mgu > /tmp/mgu-files.txt
+          test -s dist/andrug_26heater@0.1.9.tgz
+          test -s dist/andrug_26heater@0.1.9.mgu
+          tar -tzf dist/andrug_26heater@0.1.9.tgz > /tmp/tgz-files.txt
+          tar -tzf dist/andrug_26heater@0.1.9.mgu > /tmp/mgu-files.txt
           grep -q '^source/' /tmp/mgu-files.txt
-          tar -xzOf dist/andrug_26heater@0.2.0.tgz package/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.0' and p.get('mguHmi')==['ID7'], p"
-          tar -xzOf dist/andrug_26heater@0.2.0.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.2.0', p"
-          tar -xzOf dist/andrug_26heater@0.2.0.mgu source/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.0' and p.get('mguHmi')==['ID7'], p"
-          sha256sum dist/andrug_26heater@0.2.0.tgz dist/andrug_26heater@0.2.0.mgu > dist/SHA256SUMS.txt
+          tar -xzOf dist/andrug_26heater@0.1.9.tgz package/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.1.9' and p.get('mguHmi')==['ID7'], p"
+          tar -xzOf dist/andrug_26heater@0.1.9.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.1.9', p"
+          tar -xzOf dist/andrug_26heater@0.1.9.mgu source/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.1.9' and p.get('mguHmi')==['ID7'], p"
+          sha256sum dist/andrug_26heater@0.1.9.tgz dist/andrug_26heater@0.1.9.mgu > dist/SHA256SUMS.txt
       - name: Create or update GitHub Release
         if: github.ref == 'refs/heads/main'
         env:
@@ -97,8 +97,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          TAG="v0.2.0"
+          TAG="v0.1.9"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "26heater $TAG" --notes "26heater 0.2.0 rebuilt on the same MGU App Kit runtime and app lifecycle as andrug05/wheelh 0.1.34. UI simulation only; vehicle commands remain disabled."
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "26heater $TAG" --notes "26heater 0.1.9 rebuilt on the same MGU App Kit runtime and app lifecycle as andrug05/wheelh 0.1.34. UI simulation only; vehicle commands remain disabled."
           fi
-          gh release upload "$TAG" dist/andrug_26heater@0.2.0.tgz dist/andrug_26heater@0.2.0.mgu dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dist/andrug_26heater@0.1.9.tgz dist/andrug_26heater@0.1.9.mgu dist/SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
