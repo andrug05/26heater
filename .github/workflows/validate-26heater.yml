@@ -1,20 +1,19 @@
 name: Validate 26heater MGU App Kit source
-
 on:
   push:
     branches: [main]
     paths:
       - 'apps/andrug_26heater/**'
+      - 'tests/**'
       - '.github/workflows/validate-26heater.yml'
   pull_request:
     paths:
       - 'apps/andrug_26heater/**'
+      - 'tests/**'
       - '.github/workflows/validate-26heater.yml'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   validate-app-kit-source:
     runs-on: ubuntu-latest
@@ -27,6 +26,9 @@ jobs:
         run: |
           node --check apps/andrug_26heater/main.js
           node --check apps/andrug_26heater/valve-diag.js
+          node --check tests/valve-diag.test.js
+      - name: Run UDS/TASU regression tests
+        run: node tests/valve-diag.test.js
       - name: Validate MGU App Kit manifest and UI
         run: |
           python3 - <<'PY'
@@ -34,7 +36,7 @@ jobs:
           root = pathlib.Path('apps/andrug_26heater')
           app = json.loads((root/'app.json').read_text(encoding='utf-8'))
           assert app['id'] == 'andrug_26heater'
-          assert app['version'] == '0.2.6'
+          assert app['version'] == '0.2.7'
           assert app['mguHmi'] == ['ID7']
           assert app['screens'][0]['kind'] == 'canvas'
           assert app['screens'][0]['buttons'] == [['BTN_OPEN', 'Открыть · 250 с / повтор'], ['BTN_CLOSE', 'Остановить · закрыть'], ['BTN_D8DA', 'Прочитать D8DA']]
@@ -44,8 +46,8 @@ jobs:
           assert "require('./valve-diag')" in source
           assert "ctx.loop('MAIN',10" in source
           assert "writeDiag.writeDid(0x40,0xD8DA,[action,CYCLE_SECONDS]" in source
-          assert 'const CYCLE_SECONDS = 250' in source
-          assert 'const REPEAT_MS = 240000' in source
+          assert 'const CYCLE_SECONDS=250' in source
+          assert 'REPEAT_MS=240000' in source
           assert '2E D8 DA' in source
           print('26heater App Kit manifest, UDS valve control and timed repeat are valid')
           PY
