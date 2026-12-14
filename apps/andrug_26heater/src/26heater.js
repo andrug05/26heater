@@ -6,7 +6,6 @@ const logger = logging.getSDKLogger();
 
 const STATE = 'ST_OnlineApps_26Heater';
 const ENTRY_UUID = 'b1c6a9c2-7f4e-4e8a-a2c7-26a7e4a10004';
-const APP_UID = typeof process.getuid === 'function' ? process.getuid() : 12224;
 
 class HeaterApp extends OnlineApp {
   constructor() {
@@ -17,68 +16,136 @@ class HeaterApp extends OnlineApp {
     this._deadline = 0;
     this._remaining = 0;
     this._mode = 'idle';
-    this.on('initialized', () => this._initialize().catch(err =>
-      logger.error('26 Heater init failed: ' + (err.stack || err.message))));
-    this.on('entryPointExecute', uuid => this._openEntry(uuid));
-    this.on('shutdown', () => {
-      this._stopTimer();
+    this.on('initialized', () => {
+      this._appInitialized().catch(err =>
+        logger.error('26HT init failed: ' + (err && (err.stack || err.message) || err)));
     });
-    this.on('error', err => logger.warn('26 Heater OnlineApp error: ' + (err && err.message)));
+    this.on('entryPointExecute', uuid => {
+      this._openEntry(uuid).catch(err =>
+        logger.warn('26HT entry execution failed: ' + (err && err.message || err)));
+    });
+    this.on('shutdown', () => this._stopTimer());
+    this.on('error', err => logger.warn('26HT OnlineApp error: ' + (err && err.message || err)));
   }
 
-  _initialize() {
-    logger.info('26 Heater test UI started, UID ' + APP_UID + '. Actuator transport is disabled.');
-    if (!this.rhmiApplication) return this.initialized();
+  _appInitialized() {
+    logger.info('26HT startup: initialized event received; test-only mode, vehicle transport disabled.');
+    if (!this.rhmiApplication) {
+      logger.warn('26HT startup: no RHMI application supplied; completing headless initialization.');
+      return this.initialized();
+    }
+
+    logger.info('26HT startup: resolving state ' + STATE);
     this._state = this.rhmiApplication.getByName(STATE);
-    if (!this._state) throw new Error('Missing RHMI state ' + STATE);
-    this._parts.mode = this.rhmiApplication.getByName('heaterMode');
-    this._parts.state = this.rhmiApplication.getByName('heaterState');
-    this._parts.timer = this.rhmiApplication.getByName('heaterTimer');
-    this._parts.info = this.rhmiApplication.getByName('heaterInfo');
-    this._parts.open = this.rhmiApplication.getByName('heaterOpen');
-    this._parts.close = this.rhmiApplication.getByName('heaterClose');
-    Object.keys(this._parts).forEach(key => {
-      if (!this._parts[key]) throw new Error('Missing RHMI component heater' + key);
-    });
-    this.rhmiApplication.on('userEvent', ev => {
-      if (!ev || ev.eventType !== 'ACTION') return;
-      if (Number(ev.sourceId) === Number(this._parts.open.getId())) this._startTest();
-      if (Number(ev.sourceId) === Number(this._parts.close.getId())) this._stopTest();
-    });
-    this._state.on('visible', ev => {
-      if (ev && (ev.visible === true || ev.visible === 1)) this._render();
-    });
-    return this._state.updateResources()
-      .then(() => this._registerEntryPoint())
+    if (!this._state) throw new Error('RHMI state not found: ' + STATE);
+
+    // Register the tile before touching optional screen components. A missing
+    // label/button must not prevent the app from completing its startup.
+    return this._registerEntryPoint()
       .then(() => {
+        logger.info('26HT startup: entry point registered');
+        if (typeof this.registerActive === 'function') {
+          this.registerActive();
+          logger.info('26HT startup: foreground app registered as active');
+        } else {
+          logger.info('26HT startup: registerActive is not exposed by this SDK build');
+        }
+        this._bindUi();
         this._render();
         return this.initialized();
+      })
+      .then(() => this._openLastEntryPoint())
+      .catch(err => {
+        logger.error('26HT startup sequence failed: ' + (err && (err.stack || err.message) || err));
+        throw err;
       });
   }
 
   _registerEntryPoint() {
     const descriptions = (this.appDescription && this.appDescription.application &&
       this.appDescription.application.entryPoints) || [];
-    const entry = this.getEntryPoints().find(ep =>
-      descriptions.some(desc => desc.uuid === ep.getDescription().uuid));
-    if (!entry) return Promise.reject(new Error('No 26 Heater entry point from App Manager'));
+    const entry = this.getEntryPoints().find(ep => {
+      const d = ep.getDescription && ep.getDescription();
+      return d && descriptions.some(desc => desc.uuid === d.uuid);
+    });
+    if (!entry) return Promise.reject(new Error('App Manager did not hand over entry point ' + ENTRY_UUID));
+
     const desc = entry.getDescription();
-    return entry.init()
-      .then(() => this.rhmiApplication.mapEntryState(desc.uuid, this._state))
-      .then(() => entry.setAvailability('ENABLED'));
+    logger.info('26HT entry point: initializing ' + desc.uuid);
+    return Promise.resolve(entry.init())
+      .then(() => {
+        logger.info('26HT entry point: mapping state ' + STATE);
+        return this.rhmiApplication.mapEntryState(desc.uuid, this._state);
+      })
+      .then(() => {
+        logger.info('26HT entry point: enabling tile');
+        return entry.setAvailability('ENABLED');
+      })
+      .then(() => logger.info('26HT entry point: ENABLED'));
+  }
+
+  _bindUi() {
+    const rhmi = this.rhmiApplication;
+    ['mode', 'state', 'timer', 'info', 'open', 'close'].forEach(key => {
+      const name = key === 'mode' ? 'heaterMode' :
+        key === 'state' ? 'heaterState' :
+        key === 'timer' ? 'heaterTimer' :
+        key === 'info' ? 'heaterInfo' :
+        key === 'open' ? 'heaterOpen' : 'heaterClose';
+      this._parts[key] = rhmi.getByName(name);
+      if (!this._parts[key]) logger.warn('26HT UI component missing: ' + name);
+    });
+
+    if (typeof rhmi.on === 'function') {
+      rhmi.on('userEvent', ev => {
+        if (!ev || ev.eventType !== 'ACTION') return;
+        const openId = this._parts.open && this._parts.open.getId();
+        const closeId = this._parts.close && this._parts.close.getId();
+        if (openId !== undefined && Number(ev.sourceId) === Number(openId)) this._startTest();
+        if (closeId !== undefined && Number(ev.sourceId) === Number(closeId)) this._stopTest();
+      });
+    }
+    if (this._state && typeof this._state.on === 'function') {
+      this._state.on('visible', ev => {
+        if (ev && (ev.visible === true || ev.visible === 1)) this._render();
+      });
+    }
+  }
+
+  _openLastEntryPoint() {
+    if (typeof this.getLastExecutedEntryPointUuid !== 'function') return Promise.resolve();
+    let uuid;
+    try {
+      uuid = this.getLastExecutedEntryPointUuid();
+    } catch (err) {
+      logger.warn('26HT last entry point lookup failed: ' + err.message);
+      return Promise.resolve();
+    }
+    if (!uuid) return Promise.resolve();
+    logger.info('26HT restoring last entry point ' + uuid);
+    return this._openEntry(uuid);
   }
 
   _openEntry(uuid) {
     if (!this.rhmiApplication || !uuid) return Promise.resolve();
+    if (typeof this.rhmiApplication.openEntryState !== 'function') {
+      logger.warn('26HT RHMI has no openEntryState method');
+      return Promise.resolve();
+    }
+    logger.info('26HT opening entry point ' + uuid);
     return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
-      .catch(err => logger.warn('Cannot open 26 Heater state: ' + err.message));
+      .then(() => logger.info('26HT entry point open request completed'))
+      .catch(err => {
+        logger.warn('26HT openEntryState failed: ' + (err && err.message || err));
+        throw err;
+      });
   }
 
   _set(key, value) {
     const c = this._parts[key];
-    if (!c) return;
+    if (!c || typeof c.setValue !== 'function') return;
     Promise.resolve(c.setValue(0, 'Text', String(value), 'Text'))
-      .catch(err => logger.warn('RHMI update ' + key + ': ' + err.message));
+      .catch(err => logger.warn('26HT RHMI update ' + key + ': ' + (err && err.message || err)));
   }
 
   _startTest() {
@@ -122,10 +189,10 @@ class HeaterApp extends OnlineApp {
       this._set('state', 'Состояние: ожидание · реальный клапан не опрашивается');
       this._set('timer', 'Таймер: —');
     }
-    this._set('info', 'TASU: транспорт пока не подключён · BDC 0x40 · DID D8DA · команды отключены');
+    this._set('info', 'TASU: транспорт не подключён · BDC 0x40 · DID D8DA · команды отключены');
   }
 }
 
 const app = new HeaterApp();
-app.start().catch(err => logger.error('26 Heater start failed: ' + (err.stack || err.message)));
+app.start().catch(err => logger.error('26HT start failed: ' + (err && (err.stack || err.message) || err)));
 module.exports = HeaterApp;
