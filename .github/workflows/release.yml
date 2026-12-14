@@ -90,6 +90,17 @@ jobs:
           tar -xzOf dist/andrug_26heater@0.2.4.mgu meta.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['id']=='andrug_26heater' and p['version']=='0.2.4', p"
           tar -xzOf dist/andrug_26heater@0.2.4.mgu source/package.json | python3 -c "import json,sys; p=json.load(sys.stdin); assert p['name']=='andrug_26heater' and p['version']=='0.2.4' and p.get('mguHmi')==['ID7'], p"
           sha256sum dist/andrug_26heater@0.2.4.tgz dist/andrug_26heater@0.2.4.mgu > dist/SHA256SUMS.txt
+      - name: Upload install packages as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 26heater-0.2.4-install-packages
+          path: |
+            dist/andrug_26heater@0.2.4.mgu
+            dist/andrug_26heater@0.2.4.tgz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Create or update GitHub Release
         if: github.ref == 'refs/heads/main'
         env:
