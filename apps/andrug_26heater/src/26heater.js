@@ -3,7 +3,7 @@
 const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const logger = logging.getSDKLogger();
-const TasuLink = require('./tasu-link');
+const TasuLink = require('./tasu-link.js');
 
 const STATE = 'ST_OnlineApps_26Heater';
 const ENTRY_UUID = 'b1c6a9c2-7f4e-4e8a-a2c7-26a7e4a10004';
