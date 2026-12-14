@@ -2,7 +2,7 @@
   "id": "andrug_26heater",
   "title": "Клапан отопителя Y26",
   "description": "Чтение DID BDC F150 и D8DA через последовательный read-only UDS транспорт. Команды управления клапаном отключены.",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "vendor": "custom",
   "loggingId": "26HT",
   "iconGlyph": "gauge",
