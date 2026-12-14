@@ -1,6 +1,6 @@
 {
   "name": "andrug_26heater",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "BMW MGU ID7 Y26a heater valve UI; test mode only",
   "private": false,
   "main": "javascript/runner.js",
