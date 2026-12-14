@@ -39,7 +39,7 @@
           "rows": [
             {
               "Text": {
-                "value": "РЕЖИМ: ТЕСТ — КЛАПАН НЕ УПРАВЛЯЕТСЯ",
+                "value": "РЕЖИМ: ТЕСТ",
                 "type": "Text"
               }
             }
@@ -105,13 +105,13 @@
           "rows": [
             {
               "Text": {
-                "value": "UDS BDC 0x40 · DID D8DA · отправка отключена",
+                "value": "Тестовый режим. Реальное управление отключено.",
                 "type": "Text"
               }
             }
           ]
         },
-        "30": {
+        "24": {
           "type": "button",
           "name": "heaterOpen",
           "properties": {
@@ -127,13 +127,13 @@
           "rows": [
             {
               "Text": {
-                "value": "ТЕСТ: ОТКРЫТЬ НА 5 МИН",
+                "value": "ТЕСТ: ОТКРЫТЬ",
                 "type": "Text"
               }
             }
           ]
         },
-        "31": {
+        "25": {
           "type": "button",
           "name": "heaterClose",
           "properties": {
@@ -149,7 +149,7 @@
           "rows": [
             {
               "Text": {
-                "value": "ОСТАНОВИТЬ ТЕСТ / ЗАКРЫТЬ",
+                "value": "СТОП",
                 "type": "Text"
               }
             }
