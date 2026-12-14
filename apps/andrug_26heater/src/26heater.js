@@ -28,6 +28,29 @@ class HeaterApp extends OnlineApp {
     this.on('error', err => logger.warn('26HT OnlineApp error: ' + (err && err.message || err)));
   }
 
+  _withTimeout(promise, stage, ms) {
+    let timer;
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(stage + ' timed out after ' + ms + ' ms')), ms);
+      })
+    ]).then(value => {
+      clearTimeout(timer);
+      logger.info('26HT stage complete: ' + stage);
+      return value;
+    }, err => {
+      clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  _startedForeground() {
+    const data = typeof this.getVisibilityData === 'function' ? this.getVisibilityData() : null;
+    const reason = (data && data.reason) || this.startReason;
+    return ['ENTRY_POINT', 'LUM', 'BOOKMARK', 'START_WIDGET', 'TRIGGER_HMI', 'SPEECH_COMMAND'].indexOf(reason) >= 0;
+  }
+
   _appInitialized() {
     logger.info('26HT startup: initialized event received; test-only mode, vehicle transport disabled.');
     if (!this.rhmiApplication) {
@@ -35,29 +58,45 @@ class HeaterApp extends OnlineApp {
       return this.initialized();
     }
 
-    logger.info('26HT startup: resolving state ' + STATE);
-    this._state = this.rhmiApplication.getByName(STATE);
-    if (!this._state) throw new Error('RHMI state not found: ' + STATE);
+    try {
+      logger.info('26HT stage: resolving RHMI state ' + STATE);
+      this._state = this.rhmiApplication.getByName(STATE);
+      if (!this._state) throw new Error('RHMI state not found: ' + STATE);
+    } catch (err) {
+      logger.error('26HT state lookup failed: ' + (err && err.stack || err));
+      return this.initialized();
+    }
 
-    // Register the tile before touching optional screen components. A missing
-    // label/button must not prevent the app from completing its startup.
-    return this._registerEntryPoint()
+    // Do not leave App Manager's loading screen active forever if RHMI entry
+    // registration stalls. A failed stage is logged and initialized() is
+    // still acknowledged so diagnostics can be collected from the running app.
+    return this._withTimeout(this._registerEntryPoint(), 'entry point registration', 6500)
       .then(() => {
-        logger.info('26HT startup: entry point registered');
-        if (typeof this.registerActive === 'function') {
-          this.registerActive();
-          logger.info('26HT startup: foreground app registered as active');
-        } else {
-          logger.info('26HT startup: registerActive is not exposed by this SDK build');
+        const foreground = this._startedForeground();
+        if (foreground && typeof this.registerActive === 'function') {
+          return Promise.resolve(this.registerActive()).then(() => {
+            logger.info('26HT foreground app registered as active');
+          });
         }
+        logger.info('26HT active registration skipped (not foreground or API unavailable)');
+      })
+      .then(() => {
         this._bindUi();
         this._render();
+      })
+      .catch(err => {
+        logger.error('26HT startup stage failed; acknowledging initialization: ' +
+          (err && (err.stack || err.message) || err));
+      })
+      .then(() => {
+        logger.info('26HT acknowledging initialization to App Manager');
         return this.initialized();
       })
-      .then(() => this._openLastEntryPoint())
-      .catch(err => {
-        logger.error('26HT startup sequence failed: ' + (err && (err.stack || err.message) || err));
-        throw err;
+      .then(() => {
+        logger.info('26HT initialized acknowledgement completed');
+        // Opening is deliberately outside the App Manager startup handshake.
+        return this._withTimeout(this._openLastEntryPoint(), 'last entry point restore', 2500)
+          .catch(err => logger.warn('26HT screen restore skipped: ' + (err && err.message || err)));
       });
   }
 
@@ -72,14 +111,14 @@ class HeaterApp extends OnlineApp {
 
     const desc = entry.getDescription();
     logger.info('26HT entry point: initializing ' + desc.uuid);
-    return Promise.resolve(entry.init())
+    return this._withTimeout(entry.init(), 'entry.init()', 3000)
       .then(() => {
         logger.info('26HT entry point: mapping state ' + STATE);
-        return this.rhmiApplication.mapEntryState(desc.uuid, this._state);
+        return this._withTimeout(this.rhmiApplication.mapEntryState(desc.uuid, this._state), 'mapEntryState()', 3000);
       })
       .then(() => {
         logger.info('26HT entry point: enabling tile');
-        return entry.setAvailability('ENABLED');
+        return this._withTimeout(entry.setAvailability('ENABLED'), 'setAvailability()', 2000);
       })
       .then(() => logger.info('26HT entry point: ENABLED'));
   }
