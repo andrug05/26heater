@@ -2,7 +2,7 @@
 const mgu=require('./kit/mgu');
 const {ReadOnlyDiag}=require('./kit/readonly-diag');
 const {ValveDiag}=require('./valve-diag');
-const CYCLE_SECONDS=250,REPEAT_MS=240000;
+const CYCLE_SECONDS=50,REPEAT_MS=40000;
 let readDiag=null,writeDiag=null,busy=false,repeating=false;
 let nextRepeatAt=0,closePending=false,status='ОЖИДАНИЕ',detail='BDC 0x40 · Y26a';
 let valveValue='—',loop=null,closeTimer=null;
@@ -54,7 +54,7 @@ async function sendAction(ctx,action){
   await ensureDiag(ctx);
   const r=await writeDiag.writeDid(0x40,0xD8DA,[action,CYCLE_SECONDS],10000);
   if(!r.ok)throw new Error(r.reason||'BDC отклонил команду');
-  ctx.log.info('26HT UDS: 2E D8 DA '+hex(action)+' FA; response '+r.uds.map(hex).join(' '));
+  ctx.log.info('26HT UDS: 2E D8 DA '+hex(action)+' 32; response '+r.uds.map(hex).join(' '));
   if(!closePending){await new Promise(resolve=>setTimeout(resolve,250));if(!closePending)await readState();}
   return r;
  }finally{busy=false;flushPendingClose(ctx);}
@@ -62,7 +62,7 @@ async function sendAction(ctx,action){
 function halt(){repeating=false;nextRepeatAt=0;}
 async function open(ctx){
  if(busy||repeating)return;
- status='ОТПРАВКА ОТКРЫТИЯ…';detail='2E D8 DA 00 FA · 250 секунд';
+ status='ОТПРАВКА ОТКРЫТИЯ…';detail='2E D8 DA 00 FA · 50 секунд';
  try{
   await sendAction(ctx,0);
   if(closePending){halt();status='ЗАКРЫТИЕ ЗАПРОШЕНО';detail='Открытие не будет продлено';return;}
@@ -73,7 +73,7 @@ async function open(ctx){
 async function close(ctx){
  halt();
  if(busy){closePending=true;status='ЗАПРОС ЗАКРЫТИЯ';detail='Текущая операция завершится, затем будет отправлено закрытие';return;}
- status='ОТПРАВКА ЗАКРЫТИЯ…';detail='2E D8 DA 01 FA · 250 секунд';
+ status='ОТПРАВКА ЗАКРЫТИЯ…';detail='2E D8 DA 01 FA · 50 секунд';
  try{await sendAction(ctx,1);status='ЗАКРЫТИЕ ПРИНЯТО';detail='Проверь статус D8DA';}
  catch(e){status='ОШИБКА ЗАКРЫТИЯ';detail=String(e.message||e).slice(0,100);ctx.log.warn('26HT close: '+detail);}
  finally{flushPendingClose(ctx);}
@@ -95,7 +95,7 @@ mgu.run({
    }
    draw(ctx);
   });
-  ctx.log.info('26HT: Y26a UDS write; 250 s command, 240 s repeat interval');
+  ctx.log.info('26HT: Y26a UDS write; 50 s command, 240 s repeat interval');
   return{stop(){halt();if(closeTimer)clearTimeout(closeTimer);if(loop&&typeof loop.stop==='function')loop.stop();if(readDiag)readDiag.cancel();if(writeDiag)writeDiag.close();}};
  }
 });
