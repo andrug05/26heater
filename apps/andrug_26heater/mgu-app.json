@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "andrug_26heater",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "tree": "package",
   "mguHmi": [
     "ID7"
