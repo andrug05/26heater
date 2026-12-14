@@ -1,0 +1,46 @@
+{
+  "name": "andrug_26heater",
+  "version": "0.1.0",
+  "description": "BMW MGU ID7 Y26a heater valve UI; test mode only",
+  "private": false,
+  "main": "javascript/runner.js",
+  "oapAppSettings": {
+    "maxDiskUsage": 5242880,
+    "cpuLimit": 20,
+    "memoryThresholdKB": 65536,
+    "priority": "PRIO_MEDIUM",
+    "visibility": "FOREGROUND",
+    "latencyClass": "FOREGROUND",
+    "loggingId": "26HT",
+    "userLoginRequired": false,
+    "backgroundPriority": 100,
+    "someipManifest": "manifest.json"
+  },
+  "files": [
+    "rhmiData",
+    "package.json",
+    "permissions.json",
+    "javascript",
+    "manifest.json"
+  ],
+  "dependencies": {
+    "oap-sdk": "24.10.2"
+  },
+  "engines": {
+    "node": ">=8.7.0"
+  },
+  "keywords": [
+    "BMW",
+    "MGU",
+    "ID7",
+    "Y26a",
+    "heater"
+  ],
+  "author": "Andrug05",
+  "license": "MIT",
+  "mguLocalOnly": true,
+  "mguHmi": [
+    "ID7"
+  ],
+  "mguInternet": false
+}
