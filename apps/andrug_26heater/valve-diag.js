@@ -23,7 +23,7 @@ class ValveDiag extends EventEmitter {
     const err=v && v.errorCode;
     if (err!==undefined && err!=='NO_ERROR' && err!==0) { this.emit('transportError', String(err)); return; }
     const b=bytes(v && (v.udsResponse!==undefined ? v.udsResponse : v));
-    if (b.length>=5 && b[2]===0x7F) { this.emit('frame',{ecu:b[6],uds:[0x7F,b[3],b[4]]}); return; }
+    if (b.length>=5 && b[2]===0x7F) { this.emit('transportError','TASU reject '+hex(b[4])); return; }
     if (b.length>=10) this.emit('frame',{ecu:b[6],uds:b.slice(9)});
   }
   async writeDid(target,did,data,timeoutMs) {
