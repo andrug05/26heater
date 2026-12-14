@@ -1,0 +1,38 @@
+{
+  "id": "andrug_26heater",
+  "title": "26 Heater",
+  "description": "Read-only InternalTasu link and Y26a valve test UI for BMW MGU ID7",
+  "version": "0.1.1",
+  "vendor": "Andrug05",
+  "loggingId": "26HT",
+  "iconGlyph": "temp",
+  "signals": {
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "26 Heater",
+      "buttons": [
+        [
+          "BTN_OPEN",
+          "OPEN - TEST ONLY"
+        ],
+        [
+          "BTN_CLOSE",
+          "STOP TEST"
+        ]
+      ]
+    }
+  ],
+  "settings": []
+}
