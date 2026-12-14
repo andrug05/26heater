@@ -32,18 +32,19 @@ jobs:
           root = pathlib.Path('apps/andrug_26heater')
           app = json.loads((root/'app.json').read_text(encoding='utf-8'))
           assert app['id'] == 'andrug_26heater'
-          assert app['version'] == '0.2.1'
+          assert app['version'] == '0.2.2'
           assert app['mguHmi'] == ['ID7']
           assert app['screens'][0]['kind'] == 'canvas'
-          assert app['screens'][0]['buttons'] == [['BTN_OPEN', 'Тест · 5 мин'], ['BTN_CLOSE', 'Стоп таймера'], ['BTN_DIAG', 'Проверить BDC']]
+          assert app['screens'][0]['buttons'] == [['BTN_OPEN', 'Тест · 5 мин'], ['BTN_CLOSE', 'Стоп таймера'], ['BTN_DIAG', 'Проверить BDC'], ['BTN_D8DA', 'Прочитать D8DA']]
           source = (root/'main.js').read_text(encoding='utf-8')
           assert "require('./kit/mgu')" in source
           assert "ctx.loop('MAIN', 10" in source
-          assert 'read-only BDC identity probe' in source
+          assert 'readBdcDid' in source
           assert 'sendTasuRequest' in source
           assert 'serviceID: 0x22' in source
           assert 'serviceID: 0x2E' not in source
           assert 'serviceID: 0x2F' not in source
           assert 'targetAddress: 0x40' in source
-          print('26heater App Kit manifest, canvas screen, buttons and test-only mode are valid')
+          assert '0xD8DA' in source
+          print('26heater App Kit manifest, D8DA read button and read-only mode are valid')
           PY
