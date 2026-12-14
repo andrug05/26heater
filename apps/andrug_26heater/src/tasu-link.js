@@ -7,7 +7,7 @@ const path = require('path');
 
 const IFACE = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu';
 const INSTANCE = 'SystemFunctionsInternalTasuInst1';
-const CONFIG = IFACE.replace(/\\./g, '_') + '.json';
+const CONFIG = IFACE.replace(/\./g, '_') + '.json';
 
 let someip = null;
 try { someip = require('someip'); } catch (e) { /* unavailable outside MGU */ }
@@ -89,7 +89,7 @@ class TasuLink {
 
   statusText() {
     if (this.available) return 'InternalTasu: сервис доступен (UDS не отправлялся)';
-    if (this.error) return 'InternalTasu: нет связи / ' + this.error.split('\\n')[0];
+    if (this.error) return 'InternalTasu: нет связи / ' + this.error.split('\n')[0];
     return 'InternalTasu: ожидание доступности сервиса';
   }
 
